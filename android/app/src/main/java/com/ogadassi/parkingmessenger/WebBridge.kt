@@ -123,5 +123,10 @@ class WebBridge(private val a: MainActivity) {
     @JavascriptInterface fun dontSend(id: String) = ParkingFlow.dontSend(a, id)
     @JavascriptInterface fun deleteParking(id: String) = ParkingFlow.deleteParking(a, id)
     @JavascriptInterface fun getLog(): String = AppLog.tail(a)
+    @JavascriptInterface fun getAppVersion(): String = BuildConfig.VERSION_NAME
+    @JavascriptInterface fun openExternalUrl(url: String) {
+        if (!url.startsWith("https://")) return
+        a.runOnUiThread { runCatching { a.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }
+    }
     @JavascriptInterface fun haptic() { a.runOnUiThread { a.web.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) } }
 }

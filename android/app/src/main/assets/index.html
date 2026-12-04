@@ -187,6 +187,16 @@
 
 <main class="h-full overflow-y-auto px-margin-mobile max-w-5xl mx-auto w-full relative z-10 terminal-scroll">
 
+    <!-- Update banner: shown on every tab when GitHub has a newer release than the installed app -->
+    <div id="update-banner" class="hidden max-w-md mx-auto mt-3 mb-1 px-0.5" role="status" aria-live="polite">
+        <div class="liquid-glass-card flex items-center gap-3 !rounded-[22px] py-2.5 pr-2 pl-4">
+            <span class="material-symbols-outlined text-secondary text-[22px] shrink-0">system_update</span>
+            <p id="update-banner-text" class="min-w-0 flex-1 text-sm leading-snug text-on-surface"></p>
+            <button id="update-banner-go" type="button" onclick="UpdateCheck.update()" class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold bg-secondary text-[#04121a] active:scale-95 transition-transform">Update</button>
+            <button id="update-banner-later" type="button" onclick="UpdateCheck.later()" class="shrink-0 rounded-full px-2.5 py-1.5 text-sm text-on-surface-variant active:scale-95 transition-transform">Later</button>
+        </div>
+    </div>
+
     <!-- ===================== HOME ===================== -->
     <section id="tab-home" class="tab-content active space-y-2.5 max-w-md mx-auto">
         <div class="flex items-center justify-between px-1 pt-2 pb-1">
@@ -1030,8 +1040,88 @@ function toast(text, icon = 'check_circle', bad = false) {
 function toggleLog() { $('log-card').classList.toggle('hidden'); loadLog(); }
 function loadLog() { $('log').textContent = B.getLog() || 'No events yet.'; }
 
+// ---------- update check ----------
+/**
+ * Offers the newest GitHub release when the installed app is older (same as the AC app).
+ * GitHub is asked at most once an hour (60 checks an hour are allowed without signing in).
+ * Update opens the APK download in the browser; Later hides the banner for that version
+ * until the app is opened again.
+ */
+const UpdateCheck = (() => {
+    const API = 'https://api.github.com/repos/ogadassi/parking-messenger/releases/latest';
+    const FALLBACK_APK = 'https://github.com/ogadassi/parking-messenger/releases/latest/download/parking-messenger.apk';
+    const CACHE_KEY = 'pm:latestRelease', LATER_KEY = 'pm:updateLater', CACHE_MS = 60 * 60 * 1000;
+    let offered = null, checking = false;
+
+    const parse = v => String(v || '').replace(/^v/i, '').split(/[.\-+ ]/).slice(0, 3).map(n => parseInt(n, 10) || 0);
+    function isNewer(latest, installed) {
+        const a = parse(latest), b = parse(installed);
+        for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+        return false;
+    }
+    function installedVersion() {
+        try { return B.getAppVersion ? B.getAppVersion() : ''; } catch (e) { return ''; }
+    }
+    async function latestRelease() {
+        try {
+            const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+            if (cached && Date.now() - cached.at < CACHE_MS) return cached;
+        } catch (e) { /* ask GitHub */ }
+        const res = await fetch(API, { headers: { Accept: 'application/vnd.github+json' } });
+        if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+        const r = await res.json();
+        if (r.draft || r.prerelease || !r.tag_name) return null;
+        const apk = (r.assets || []).find(a => /\.apk$/i.test(a.name));
+        const info = { at: Date.now(), tag: r.tag_name, url: apk ? apk.browser_download_url : FALLBACK_APK };
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(info)); } catch (e) { /* check again next time */ }
+        return info;
+    }
+    function laterFor() { try { return sessionStorage.getItem(LATER_KEY); } catch (e) { return null; } }
+
+    function render(started) {
+        const banner = $('update-banner');
+        if (!offered) { banner.classList.add('hidden'); return; }
+        $('update-banner-text').innerHTML = started
+            ? 'Open the downloaded file to install it. If Android asks, allow installing from your browser.'
+            : `<span class="font-semibold">Version ${esc(offered.tag.replace(/^v/i, ''))} is available</span>`;
+        $('update-banner-go').classList.toggle('hidden', started);
+        const later = $('update-banner-later');
+        later.innerHTML = started ? '<span class="material-symbols-outlined text-[18px] align-middle">close</span>' : 'Later';
+        later.setAttribute('aria-label', started ? 'Close' : 'Later');
+        banner.classList.remove('hidden');
+    }
+    async function check() {
+        const installed = installedVersion();
+        if (!installed || checking) return; // only inside the app, one check at a time
+        checking = true;
+        try {
+            const latest = await latestRelease();
+            const newer = latest && isNewer(latest.tag, installed) && laterFor() !== latest.tag ? latest : null;
+            if (newer && offered && offered.tag === newer.tag) return;
+            offered = newer;
+            render(false);
+        } catch (e) {
+            // offline or GitHub busy: say nothing, try again when the app comes back to the front
+        } finally { checking = false; }
+    }
+    function update() {
+        if (!offered) return;
+        haptic();
+        if (B.openExternalUrl) B.openExternalUrl(offered.url); else window.open(offered.url, '_blank');
+        render(true);
+    }
+    function later() {
+        if (offered) { try { sessionStorage.setItem(LATER_KEY, offered.tag); } catch (e) {} }
+        offered = null;
+        render(false);
+    }
+    return { check, update, later };
+})();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) UpdateCheck.check(); });
+
 // ---------- boot ----------
 try { window.updateState(JSON.parse(B.getState())); } catch (e) { console.error(e); }
+UpdateCheck.check();
 </script>
 </body>
 </html>
