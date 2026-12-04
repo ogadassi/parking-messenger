@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import com.ogadassi.parkingmessenger.data.Phone
 import com.ogadassi.parkingmessenger.data.Store
 import com.ogadassi.parkingmessenger.park.Notifier
+import com.ogadassi.parkingmessenger.util.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,6 +73,15 @@ class MainActivity : ComponentActivity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
             addJavascriptInterface(WebBridge(this@MainActivity), "AndroidBridge")
+            // Page warnings and errors go to the event log (Settings → log), so problems in the UI can be traced
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                    if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR ||
+                        m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.WARNING
+                    ) AppLog.i(this@MainActivity, "Page: ${m.message()} (line ${m.lineNumber()})")
+                    return true
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) = pushState()
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

@@ -1101,7 +1101,8 @@ const UpdateCheck = (() => {
             offered = newer;
             render(false);
         } catch (e) {
-            // offline or GitHub busy: say nothing, try again when the app comes back to the front
+            // offline or GitHub busy: no banner, try again when the app comes back to the front
+            console.warn('Update check failed: ' + (e && e.message || e));
         } finally { checking = false; }
     }
     function update() {
