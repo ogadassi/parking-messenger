@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/>
+    <title>Parking Messenger</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+      @font-face {
+        font-family: 'Material Symbols Outlined';
+        font-style: normal;
+        font-weight: 100 700;
+        font-display: block;
+        src: url('material-symbols-outlined.woff2') format('woff2');
+      }
+      .material-symbols-outlined {
+        font-family: 'Material Symbols Outlined';
+        font-weight: normal; font-style: normal; font-size: 24px; line-height: 1;
+        letter-spacing: normal; text-transform: none; display: inline-block; white-space: nowrap;
+        word-wrap: normal; direction: ltr; -webkit-font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased;
+      }
+      .fill { font-variation-settings: 'FILL' 1; }
+    </style>
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: { extend: {
+          colors: {
+            "primary": "var(--primary, #bec6e0)",
+            "secondary": "var(--secondary, #4cd964)",
+            "tertiary": "var(--tertiary, #f9bd22)",
+            "error": "var(--error, #ffb4ab)",
+            "background": "var(--background, #050b14)",
+            "on-surface": "var(--on-surface, #e2ecf8)",
+            "on-surface-variant": "var(--on-surface-variant, #abb6c8)",
+          },
+          spacing: { "margin-mobile": "20px", "md": "16px" },
+          fontFamily: { "body-md": ["Inter"], "label-caps": ["Geist"], "headline": ["Geist"] },
+        } },
+      }
+    </script>
+    <style>
+        * { -webkit-tap-highlight-color: transparent !important; outline: none !important; }
+        :root {
+            --primary: #bec6e0;
+            --secondary: #4cd964;
+            --tertiary: #f9bd22;
+            --background: #050b14;
+            --on-surface: #e2ecf8;
+            --on-surface-variant: #abb6c8;
+            --error: #ffb4ab;
+            --secondary-glow: rgba(76, 217, 100, 0.16);
+            --primary-glow: rgba(190, 198, 224, 0.08);
+            --secondary-soft: rgba(76, 217, 100, 0.25);
+        }
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+        body {
+            background-color: var(--background);
+            background-image:
+                radial-gradient(circle at 10% 10%, var(--secondary-glow) 0%, transparent 50%),
+                radial-gradient(circle at 90% 90%, var(--primary-glow) 0%, transparent 50%);
+        }
+        main {
+            padding-top: calc(2.25rem + env(safe-area-inset-top)) !important;
+            padding-bottom: calc(6rem + env(safe-area-inset-bottom)) !important;
+        }
+        #bottom-nav { bottom: calc(1rem + env(safe-area-inset-bottom)); }
+
+        @keyframes blob-float {
+            0% { transform: translate(0px, 0px) scale(1); }
+            33% { transform: translate(30px, -40px) scale(1.08); }
+            66% { transform: translate(-20px, 20px) scale(0.95); }
+            100% { transform: translate(0px, 0px) scale(1); }
+        }
+        .animate-nebula { animation: blob-float 15s infinite alternate ease-in-out; }
+
+        .liquid-glass-card {
+            background: rgba(255, 255, 255, 0.05) !important;
+            backdrop-filter: blur(20px) !important; -webkit-backdrop-filter: blur(20px) !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.15) !important;
+            border-radius: 28px !important;
+            overflow: hidden !important;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .liquid-glass-pill {
+            background: rgba(255, 255, 255, 0.04) !important;
+            backdrop-filter: blur(8px) !important; -webkit-backdrop-filter: blur(8px) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
+            border-radius: 9999px !important;
+            box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.15) !important;
+        }
+        .liquid-glass-nav {
+            background: rgba(255, 255, 255, 0.05) !important;
+            backdrop-filter: blur(24px) !important; -webkit-backdrop-filter: blur(24px) !important;
+            border: 1px solid var(--secondary-soft) !important;
+            box-shadow: inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.2), 0 10px 32px 0 rgba(0, 0, 0, 0.4) !important;
+            border-radius: 9999px !important;
+        }
+        /* element + class so Tailwind's form reset (e.g. [type=password] white fill) doesn't win */
+        input.glass-input, textarea.glass-input, select.glass-input {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.06);
+            color: var(--on-surface); border-radius: 14px; padding: 10px 14px; font-size: 13px;
+            transition: border-color .3s;
+        }
+        input.glass-input:focus, textarea.glass-input:focus, select.glass-input:focus { border-color: var(--secondary-soft); box-shadow: none; }
+        select.glass-input option { background: #0b1522; }
+        .glass-input::placeholder { color: rgba(171, 182, 200, 0.4); }
+        .btn-gradient-primary {
+            background: linear-gradient(135deg, var(--secondary) 0%, #10b981 100%);
+            color: #050b14; font-weight: 700; border-radius: 9999px;
+            box-shadow: 0 4px 15px rgba(76, 217, 100, 0.22);
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .btn-gradient-primary:active, .btn-glass:active { transform: scale(0.97); }
+        .btn-gradient-primary:disabled { opacity: .5; }
+        .btn-glass {
+            background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 9999px; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .label { font-size: 10px; color: var(--on-surface-variant); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+        .section-title { font-size: 10px; color: var(--secondary); font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
+        .chip { font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 9999px; border: 1px solid; white-space: nowrap; letter-spacing: .03em; }
+        .chip-ok { color: var(--secondary); background: rgba(76, 217, 100, .12); border-color: rgba(76, 217, 100, .3); }
+        .chip-wait { color: var(--tertiary); background: rgba(249, 189, 34, .1); border-color: rgba(249, 189, 34, .3); }
+        .chip-bad { color: var(--error); background: rgba(255, 180, 171, .1); border-color: rgba(255, 180, 171, .3); }
+        .chip-muted { color: var(--on-surface-variant); background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .1); }
+
+        .switch { position: relative; width: 46px; height: 26px; flex-shrink: 0; border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); transition: all .4s ease; }
+        .switch .knob { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%;
+            background: #cfd8e6; box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: transform .45s cubic-bezier(0.16, 1, 0.3, 1), background .4s; }
+        .switch[aria-checked="true"] { background: rgba(76, 217, 100, 0.3); border-color: rgba(76, 217, 100, 0.6); }
+        .switch[aria-checked="true"] .knob { transform: translateX(20px); background: #fff; }
+
+        .tab-content { display: none; animation: fade-in .4s cubic-bezier(0.16, 1, 0.3, 1); }
+        .tab-content.active { display: block; }
+        @keyframes fade-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+        .terminal-scroll::-webkit-scrollbar { width: 4px; }
+        .terminal-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 10px; }
+
+        .leaflet-container { background: rgba(5, 11, 20, 0.6) !important; font-family: Inter, sans-serif; }
+        .leaflet-control-attribution { font-size: 8px !important; background: rgba(5, 11, 20, 0.8) !important; color: #abb6c8 !important; border-top-left-radius: 8px; }
+        .leaflet-control-attribution a { color: var(--secondary) !important; }
+        .car-pin { display: flex; flex-direction: column; align-items: center; transform: translateY(-6px); }
+        .car-pin .dot { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            background: var(--secondary); color: #050b14; box-shadow: 0 0 0 6px rgba(76,217,100,.18), 0 0 22px rgba(76,217,100,.55); }
+        .car-pin .dot.old { background: #abb6c8; box-shadow: 0 0 0 5px rgba(171,182,200,.15); }
+        .car-pin .name { margin-top: 5px; font: 600 10px Geist, sans-serif; color: #e2ecf8; background: rgba(5,11,20,.8);
+            border: 1px solid rgba(255,255,255,.12); padding: 1px 7px; border-radius: 9999px; white-space: nowrap; }
+
+        .sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+            z-index: 100; display: none; align-items: flex-end; justify-content: center; }
+        .sheet-backdrop.open { display: flex; animation: fade-in .3s ease; }
+        .sheet { width: 100%; max-width: 28rem; max-height: 88vh; overflow-y: auto;
+            margin: 0 12px calc(12px + env(safe-area-inset-bottom)); border-radius: 32px !important; }
+        .pick-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 16px;
+            border: 1px solid rgba(255,255,255,.06); background: rgba(255,255,255,.03); transition: all .25s; }
+        .pick-row.selected { background: rgba(76,217,100,.1); border-color: rgba(76,217,100,.4); }
+        .pick-row:active { transform: scale(.98); }
+        input[type=range] { accent-color: var(--secondary); }
+        .code-box { font: 700 34px/1 'Geist', monospace; letter-spacing: .12em; color: var(--secondary); }
+    </style>
+</head>
+<body class="text-on-surface font-body-md min-h-screen flex flex-col relative">
+
+<!-- Background nebulas -->
+<div class="fixed inset-0 overflow-hidden pointer-events-none z-0">
+    <div class="absolute -top-[15%] -left-[15%] w-[55%] h-[55%] rounded-full bg-gradient-to-br from-secondary/10 to-primary/5 blur-[120px] animate-nebula"></div>
+    <div class="absolute -bottom-[15%] -right-[15%] w-[55%] h-[55%] rounded-full bg-gradient-to-br from-secondary/5 to-primary/10 blur-[120px] animate-nebula" style="animation-delay:-5s"></div>
+</div>
+
+<!-- Toast pill -->
+<div id="toast" class="fixed left-4 right-4 max-w-sm mx-auto z-[150] pointer-events-none transition-transform duration-300 ease-out -translate-y-32" style="top: calc(0.75rem + env(safe-area-inset-top));">
+    <div class="liquid-glass-pill px-4 py-2.5 flex items-center gap-2.5">
+        <div class="w-7 h-7 rounded-full bg-secondary/10 flex items-center justify-center shrink-0">
+            <span id="toast-icon" class="material-symbols-outlined text-secondary text-base">check_circle</span>
+        </div>
+        <span id="toast-text" class="text-xs font-semibold text-on-surface truncate">--</span>
+    </div>
+</div>
+
+<main class="h-full overflow-y-auto px-margin-mobile max-w-5xl mx-auto w-full relative z-10 terminal-scroll">
+
+    <!-- ===================== HOME ===================== -->
+    <section id="tab-home" class="tab-content active space-y-2.5 max-w-md mx-auto">
+        <div class="flex items-center justify-between px-1 pt-2 pb-1">
+            <div class="flex items-center gap-3">
+                <div class="relative flex items-center justify-center p-1">
+                    <div class="absolute -inset-1 rounded-2xl bg-secondary/20 blur-lg pointer-events-none"></div>
+                    <div class="liquid-glass-card w-9 h-9 !rounded-2xl flex items-center justify-center relative z-10">
+                        <span class="material-symbols-outlined fill text-secondary text-lg">local_parking</span>
+                    </div>
+                </div>
+                <div>
+                    <h1 class="font-headline text-[15px] font-semibold tracking-tight leading-tight">Parking Messenger</h1>
+                    <p id="home-sub" class="text-[10px] text-on-surface-variant/70 leading-tight">--</p>
+                </div>
+            </div>
+            <div class="relative flex items-center justify-center p-1">
+                <div id="auto-aura" class="absolute -inset-1 rounded-2xl bg-secondary/20 blur-lg pointer-events-none transition-all duration-500"></div>
+                <button id="auto-badge" onclick="togglePause()" class="liquid-glass-card w-9 h-9 !rounded-2xl flex items-center justify-center relative z-10 active:scale-90" title="Auto-send on/off">
+                    <span id="auto-icon" class="material-symbols-outlined text-secondary text-base">send</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Map -->
+        <div class="relative liquid-glass-card p-1.5" style="height: 36vh; max-height: 320px; min-height: 180px;">
+            <div id="map" class="w-full h-full rounded-[24px]"></div>
+            <div id="map-empty" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center gap-1 z-[401] pointer-events-none">
+                <span class="material-symbols-outlined text-on-surface-variant/50 text-3xl">directions_car</span>
+                <p class="text-xs text-on-surface-variant/70">No parkings yet</p>
+            </div>
+            <div id="map-legend" class="absolute bottom-3 left-3 right-3 flex items-center justify-between bg-black/50 backdrop-blur-md border border-white/10 px-3.5 py-2 rounded-2xl z-[400] text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full bg-secondary animate-pulse shrink-0"></span>
+                    <span id="legend-left" class="text-on-surface font-semibold text-[11px] truncate">--</span>
+                </div>
+                <span id="legend-right" class="text-secondary font-bold text-[11px] font-mono tracking-wider shrink-0 ml-2">--</span>
+            </div>
+        </div>
+
+        <!-- One card per car -->
+        <div id="car-cards" class="space-y-2.5"></div>
+
+        <!-- Dad's parkings (later) -->
+        <div class="liquid-glass-card p-4 flex items-center gap-3 !border-dashed opacity-80">
+            <div class="w-9 h-9 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-on-surface-variant text-lg">phone_iphone</span>
+            </div>
+            <div class="min-w-0 flex-1">
+                <p class="text-xs font-semibold">Dad's parkings</p>
+                <p class="text-[10px] text-on-surface-variant/70 leading-snug">Coming later: his iPhone will report where he parks, and it'll show up here.</p>
+            </div>
+            <span class="chip chip-muted">SOON</span>
+        </div>
+
+        <!-- History -->
+        <div class="liquid-glass-card p-4 space-y-2">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-secondary text-base">history</span>
+                    <span class="section-title">Parking history</span>
+                </div>
+                <span id="history-count" class="text-[10px] text-on-surface-variant/60 font-mono">0</span>
+            </div>
+            <div id="history" class="divide-y divide-white/5"></div>
+        </div>
+    </section>
+
+    <!-- ===================== SETTINGS ===================== -->
+    <section id="tab-settings" class="tab-content space-y-md max-w-md mx-auto">
+        <div class="px-1 pt-2">
+            <h1 class="font-headline text-2xl font-semibold tracking-tight">Settings</h1>
+        </div>
+
+        <!-- Auto-send -->
+        <section class="liquid-glass-card px-5 py-4 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+                <span id="set-auto-icon" class="material-symbols-outlined fill text-secondary text-lg">send</span>
+                <div class="min-w-0">
+                    <p class="section-title">Auto-send</p>
+                    <p id="set-auto-desc" class="text-xs text-on-surface-variant/70 mt-0.5">--</p>
+                </div>
+            </div>
+            <button id="set-auto-switch" role="switch" aria-checked="true" onclick="togglePause()" class="switch"><span class="knob"></span></button>
+        </section>
+
+        <!-- Cars -->
+        <section class="liquid-glass-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-secondary text-base">directions_car</span>
+                    <h2 class="section-title">Cars & who gets told</h2>
+                </div>
+                <button onclick="openCarEditor()" class="btn-glass px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-secondary flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sm">add</span>Car
+                </button>
+            </div>
+            <div id="cars-list" class="space-y-2"></div>
+        </section>
+
+        <!-- People -->
+        <section class="liquid-glass-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-secondary text-base">group</span>
+                    <h2 class="section-title">People</h2>
+                </div>
+                <button onclick="pickContact()" class="btn-glass px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-secondary flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sm">person_add</span>From contacts
+                </button>
+            </div>
+            <div id="people-list" class="space-y-2"></div>
+        </section>
+
+        <!-- Sending -->
+        <section class="liquid-glass-card p-5 space-y-4">
+            <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-secondary text-base">schedule_send</span>
+                <h2 class="section-title">Sending</h2>
+            </div>
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <label class="label">Wait before sending</label>
+                    <span id="wait-label" class="text-xs font-bold text-secondary font-mono">3 MIN</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="stepWait(-1)" class="w-8 h-8 rounded-xl bg-white/5 border border-white/10 font-bold text-sm active:scale-95 shrink-0">-</button>
+                    <input id="wait-slider" type="range" min="0" max="10" step="1" value="3" oninput="setWait(+this.value, false)" onchange="setWait(+this.value, true)" class="flex-1 h-1.5 bg-white/10 rounded-lg appearance-none"/>
+                    <button onclick="stepWait(1)" class="w-8 h-8 rounded-xl bg-white/5 border border-white/10 font-bold text-sm active:scale-95 shrink-0">+</button>
+                </div>
+                <div id="wait-presets" class="grid grid-cols-4 gap-2 pt-1 border-t border-white/5"></div>
+                <p class="text-[10px] text-on-surface-variant/60 leading-snug">If the car's Bluetooth comes back within this time (a quick stop), nothing is sent.</p>
+            </div>
+            <div class="space-y-2 pt-3 border-t border-white/5">
+                <div class="flex items-center justify-between">
+                    <label class="label" for="template">Message</label>
+                    <button onclick="resetTemplate()" class="text-[10px] font-bold text-on-surface-variant hover:text-secondary">RESET</button>
+                </div>
+                <textarea id="template" dir="rtl" rows="3" class="glass-input resize-none leading-relaxed text-right" style="unicode-bidi: isolate" oninput="renderPreview()" onchange="saveTemplate()"></textarea>
+                <div class="flex flex-wrap gap-1.5">
+                    <button class="chip chip-muted" onclick="insertToken('{car}')">{car}</button>
+                    <button class="chip chip-muted" onclick="insertToken('{address}')">{address}</button>
+                    <button class="chip chip-muted" onclick="insertToken('{time}')">{time}</button>
+                    <button class="chip chip-muted" onclick="insertToken('{date}')">{date}</button>
+                </div>
+                <div class="rounded-2xl bg-[#0b2b1a]/70 border border-secondary/20 p-3 space-y-2">
+                    <p class="label !text-secondary/80">Preview</p>
+                    <p id="template-preview" dir="auto" class="text-[13px] whitespace-pre-wrap leading-relaxed"></p>
+                    <div class="flex items-center gap-2 text-[11px] text-on-surface-variant/80">
+                        <span class="material-symbols-outlined fill text-base text-secondary">location_on</span>Followed by a location pin
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PC server & WhatsApp -->
+        <section class="liquid-glass-card p-5 space-y-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-secondary text-base">dns</span>
+                    <h2 class="section-title">PC server & WhatsApp</h2>
+                </div>
+                <span id="server-chip" class="chip chip-muted">NOT CHECKED</span>
+            </div>
+            <div class="space-y-1">
+                <label class="label" for="server-url">Server address</label>
+                <input id="server-url" class="glass-input" placeholder="something.ngrok-free.app" autocapitalize="off" autocomplete="off" spellcheck="false"/>
+            </div>
+            <div class="space-y-1">
+                <label class="label" for="server-key">Secret key</label>
+                <input id="server-key" type="password" class="glass-input" placeholder="From the server (npm run info)" autocomplete="off"/>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="saveServer()" class="flex-1 py-2.5 btn-gradient-primary text-[11px] uppercase tracking-widest">Save & test</button>
+            </div>
+            <div class="flex items-center justify-between gap-3 bg-black/20 border border-white/5 rounded-2xl px-3.5 py-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span id="wa-icon" class="material-symbols-outlined text-on-surface-variant text-lg">link_off</span>
+                    <div class="min-w-0">
+                        <p class="text-xs font-semibold">WhatsApp</p>
+                        <p id="wa-desc" class="text-[10px] text-on-surface-variant/70 truncate">Check the server first</p>
+                    </div>
+                </div>
+                <button id="wa-btn" onclick="openLink()" class="btn-glass shrink-0 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-secondary">Link</button>
+            </div>
+        </section>
+
+        <!-- Test -->
+        <section class="liquid-glass-card p-5 space-y-3">
+            <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-secondary text-base">science</span>
+                <h2 class="section-title">Send test message</h2>
+            </div>
+            <p class="text-[11px] text-on-surface-variant/70 leading-snug">Sends your current spot right now, marked as a test, to check the whole chain.</p>
+            <div class="flex gap-2">
+                <select id="test-person" class="glass-input flex-1 !py-2"></select>
+                <button onclick="sendTest()" class="px-5 py-2 btn-gradient-primary text-[11px] uppercase tracking-widest shrink-0">Send</button>
+            </div>
+        </section>
+
+        <!-- Permissions -->
+        <section class="liquid-glass-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-secondary text-base">shield</span>
+                    <h2 class="section-title">Permissions</h2>
+                </div>
+                <span id="perm-chip" class="chip chip-muted">--</span>
+            </div>
+            <div id="perm-list" class="space-y-2"></div>
+        </section>
+
+        <!-- Look -->
+        <section class="liquid-glass-card px-5 py-4 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+                <span class="material-symbols-outlined text-secondary text-lg">palette</span>
+                <div class="min-w-0">
+                    <p class="section-title">Phone's colors</p>
+                    <p class="text-xs text-on-surface-variant/70 mt-0.5">Use Material You instead of emerald</p>
+                </div>
+            </div>
+            <button id="colors-switch" role="switch" aria-checked="true" onclick="toggleColors()" class="switch"><span class="knob"></span></button>
+        </section>
+
+        <!-- Event log (tap version) -->
+        <section id="log-card" class="liquid-glass-card overflow-hidden hidden">
+            <div class="bg-white/[0.02] px-4 py-3 flex justify-between items-center border-b border-white/5">
+                <span class="label">Event log</span>
+                <button class="text-[10px] font-bold text-on-surface-variant" onclick="loadLog()">REFRESH</button>
+            </div>
+            <pre id="log" class="p-4 font-mono text-[10px] max-h-72 overflow-y-auto terminal-scroll whitespace-pre-wrap text-on-surface-variant bg-black/20"></pre>
+        </section>
+
+        <div class="pt-2 pb-6 flex justify-center">
+            <button onclick="toggleLog()" class="text-[11px] font-mono text-on-surface-variant/50 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-white/5 bg-white/[0.02]">
+                <span class="material-symbols-outlined text-xs">terminal</span><span id="version">Parking Messenger</span>
+            </button>
+        </div>
+    </section>
+</main>
+
+<!-- Bottom nav -->
+<nav id="bottom-nav" class="fixed left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-[15rem] grid grid-cols-2 items-center h-14 liquid-glass-nav px-1 z-50">
+    <a id="nav-home" class="flex flex-col items-center justify-center text-secondary active:scale-90 transition-all cursor-pointer py-1.5" onclick="switchTab('home')">
+        <span class="material-symbols-outlined fill text-[20px] mb-0.5">map</span>
+        <span class="font-label-caps text-[9px] uppercase tracking-wider">Parked</span>
+    </a>
+    <a id="nav-settings" class="flex flex-col items-center justify-center text-on-surface-variant/70 active:scale-90 transition-all cursor-pointer py-1.5" onclick="switchTab('settings')">
+        <span class="material-symbols-outlined text-[20px] mb-0.5">settings</span>
+        <span class="font-label-caps text-[9px] uppercase tracking-wider">Settings</span>
+    </a>
+</nav>
+
+<!-- Car editor -->
+<div id="sheet-car" class="sheet-backdrop" onclick="if(event.target===this)closeSheet('car')">
+    <div class="sheet liquid-glass-card !bg-[#0b1522]/90 p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <h2 id="car-title" class="font-headline text-lg font-semibold">New car</h2>
+            <button onclick="closeSheet('car')" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center"><span class="material-symbols-outlined text-base">close</span></button>
+        </div>
+        <div class="space-y-1">
+            <label class="label" for="car-name">Name (used in the message)</label>
+            <input id="car-name" dir="auto" class="glass-input" placeholder="האוטו"/>
+        </div>
+        <div class="space-y-2">
+            <label class="label">The car's Bluetooth</label>
+            <div id="car-bt" class="space-y-1.5 max-h-56 overflow-y-auto terminal-scroll"></div>
+        </div>
+        <div class="space-y-2">
+            <div class="flex items-center justify-between">
+                <label class="label">Who gets told when you park it</label>
+                <button onclick="pickContact('car')" class="text-[10px] font-bold text-secondary flex items-center gap-1"><span class="material-symbols-outlined text-sm">person_add</span>ADD</button>
+            </div>
+            <div id="car-people" class="space-y-1.5"></div>
+        </div>
+        <div class="flex gap-2 pt-1">
+            <button id="car-delete" onclick="deleteCar()" class="btn-glass px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-error">Delete</button>
+            <button onclick="saveCar()" class="flex-1 py-2.5 btn-gradient-primary text-[11px] uppercase tracking-widest">Save car</button>
+        </div>
+    </div>
+</div>
+
+<!-- Link WhatsApp -->
+<div id="sheet-link" class="sheet-backdrop" onclick="if(event.target===this)closeSheet('link')">
+    <div class="sheet liquid-glass-card !bg-[#0b1522]/90 p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <h2 class="font-headline text-lg font-semibold">Link WhatsApp</h2>
+            <button onclick="closeSheet('link')" class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center"><span class="material-symbols-outlined text-base">close</span></button>
+        </div>
+        <div id="link-step1" class="space-y-3">
+            <p class="text-xs text-on-surface-variant/80 leading-relaxed">The PC sends messages as a linked device of <b>your</b> WhatsApp, like WhatsApp Web. Enter your own number:</p>
+            <input id="link-phone" type="tel" class="glass-input" placeholder="054-123-4567"/>
+            <button id="link-go" onclick="requestCode()" class="w-full py-2.5 btn-gradient-primary text-[11px] uppercase tracking-widest">Get code</button>
+        </div>
+        <div id="link-step2" class="hidden space-y-4 text-center">
+            <div class="code-box select-all" id="link-code">----</div>
+            <ol class="text-left text-xs text-on-surface-variant/90 space-y-1.5 list-decimal pl-5 leading-relaxed">
+                <li>Open WhatsApp → <b>Settings → Linked devices</b></li>
+                <li>Tap <b>Link a device</b>, then <b>Link with phone number instead</b></li>
+                <li>Type the code above</li>
+            </ol>
+            <button onclick="closeSheet('link'); testServer();" class="w-full py-2.5 btn-glass text-[11px] font-bold uppercase tracking-widest text-secondary">Done, check it</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ===================================================================
+// Demo bridge: lets the page run in a normal browser (no phone) with sample data.
+// ===================================================================
+if (!window.AndroidBridge) {
+    const now = Date.now(), m = 60000;
+    const demo = {
+        data: {
+            settings: { serverUrl: 'parking-demo.ngrok-free.app', apiKey: 'demo', paused: false, waitMinutes: 3,
+                template: '🚗 חניתי את {car} ב{address}\n🕒 {time}', countryCode: '972', useSystemColors: true, myPhone: '' },
+            cars: [
+                { id: 'c1', name: 'האוטו המשותף', btName: 'MAZDA', btAddress: 'AA:BB', recipientIds: ['p1'] },
+                { id: 'c2', name: 'הקורולה', btName: 'Toyota Touch', btAddress: 'CC:DD', recipientIds: [] },
+            ],
+            people: [ { id: 'p1', name: 'Dad', phone: '972541234567' }, { id: 'p2', name: 'Mom', phone: '972521112222' } ],
+            parkings: [
+                { id: 'k1', carId: 'c1', carName: 'האוטו המשותף', time: now - 70 * 1000, sendAt: now + 110 * 1000, status: 'waiting', lat: 32.0823, lng: 34.8106, address: 'ביאליק 41, רמת גן', recipientIds: ['p1'] },
+                { id: 'k2', carId: 'c2', carName: 'הקורולה', time: now - 26 * 60 * m, status: 'no_recipients', lat: 32.0741, lng: 34.7922, address: 'אבן גבירול 30, תל אביב', recipientIds: [] },
+                { id: 'k3', carId: 'c1', carName: 'האוטו המשותף', time: now - 2 * 24 * 60 * m, status: 'sent', sentTo: ['Dad'], lat: 32.0705, lng: 34.8248, address: 'ז\'בוטינסקי 7, רמת גן', recipientIds: ['p1'] },
+                { id: 'k4', carId: 'c1', carName: 'האוטו המשותף', time: now - 3 * 24 * 60 * m, status: 'cancelled', lat: 32.0852, lng: 34.8031, address: 'הרצל 12, רמת גן', recipientIds: ['p1'] },
+            ],
+        },
+        permissions: { location: true, background: false, bluetooth: true, notifications: true, battery: false },
+        version: 'demo',
+    };
+    const push = () => setTimeout(() => window.updateState(JSON.parse(JSON.stringify(demo))), 50);
+    const P = () => demo.data.parkings;
+    window.AndroidBridge = {
+        getState: () => JSON.stringify(demo),
+        saveSettings: j => { Object.assign(demo.data.settings, JSON.parse(j)); push(); },
+        saveCar: j => { const c = JSON.parse(j); if (!c.id) c.id = 'c' + Date.now(); const i = demo.data.cars.findIndex(x => x.id === c.id); i >= 0 ? demo.data.cars[i] = c : demo.data.cars.push(c); push(); },
+        deleteCar: id => { demo.data.cars = demo.data.cars.filter(c => c.id !== id); push(); },
+        savePerson: j => { const p = JSON.parse(j); const o = demo.data.people.find(x => x.id === p.id); if (o) o.name = p.name; push(); },
+        deletePerson: id => { demo.data.people = demo.data.people.filter(p => p.id !== id); push(); },
+        pickContact: () => { const p = { id: 'p' + Date.now(), name: 'Noa', phone: '972501234567' }; demo.data.people.push(p); push(); setTimeout(() => window.onNative('contactPicked', { person: p }), 80); },
+        getBluetoothDevices: () => JSON.stringify({ devices: [ { name: 'MAZDA', address: 'AA:BB' }, { name: 'Toyota Touch', address: 'CC:DD' }, { name: 'Galaxy Buds', address: 'EE:FF' } ] }),
+        requestPermission: t => { demo.permissions[t] = true; push(); },
+        testServer: () => setTimeout(() => window.onNative('serverStatus', { ok: true, whatsapp: 'linked', account: '972541112233' }), 400),
+        linkWhatsApp: () => setTimeout(() => window.onNative('linkCode', { ok: true, code: 'K7QX-92MD' }), 500),
+        unlinkWhatsApp: () => setTimeout(() => window.onNative('serverStatus', { ok: true, whatsapp: 'not_linked' }), 300),
+        sendTest: () => setTimeout(() => window.onNative('toast', { text: 'Test message on its way' }), 300),
+        sendNow: id => { const p = P().find(x => x.id === id); p.status = 'sent'; p.sentTo = ['Dad']; push(); },
+        dontSend: id => { P().find(x => x.id === id).status = 'skipped'; push(); },
+        deleteParking: id => { demo.data.parkings = P().filter(x => x.id !== id); push(); },
+        getLog: () => '04.12 18:42:10  Parked האוטו המשותף: waiting\n04.12 18:45:11  Send k1: sent',
+        haptic: () => {},
+    };
+}
+
+// ===================================================================
+const B = window.AndroidBridge;
+let S = null;               // last state from native
+let map = null, markers = [], focusMarker = null;
+let server = { checked: false };
+let editingCar = null;      // car being edited in the sheet
+const DEFAULT_TEMPLATE = '🚗 חניתי את {car} ב{address}\n🕒 {time}';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const haptic = () => { try { B.haptic(); } catch (e) {} };
+
+function hexToRgba(hex, a) {
+    const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+function timeAgo(t) {
+    const s = Math.round((Date.now() - t) / 1000);
+    if (s < 60) return 'just now';
+    const m = Math.round(s / 60); if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60); if (h < 24) return `${h} h ago`;
+    const d = Math.round(h / 24); return d === 1 ? 'yesterday' : `${d} days ago`;
+}
+const clock = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+const day = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
+const prettyPhone = d => (d && d.startsWith('972') && d.length === 12) ? `0${d.slice(3, 5)}-${d.slice(5, 8)}-${d.slice(8)}` : '+' + d;
+
+// ---------- native → page ----------
+window.updateState = function (state) {
+    S = state;
+    applyColors(state.colors);
+    render();
+};
+
+window.onNative = function (event, d) {
+    if (event === 'contactPicked') {
+        if (d.person && editingCar) { if (!editingCar.recipientIds.includes(d.person.id)) editingCar.recipientIds.push(d.person.id); renderCarPeople(); }
+        if (d.person) toast(`${d.person.name} added`, 'person_add');
+    } else if (event === 'serverStatus') {
+        server = { checked: true, ...d };
+        renderServer();
+        if (!d.ok) toast(d.error || 'Server unreachable', 'cloud_off', true);
+    } else if (event === 'linkCode') {
+        $('link-go').disabled = false; $('link-go').textContent = 'Get code';
+        if (d.ok) { $('link-code').textContent = d.code; $('link-step1').classList.add('hidden'); $('link-step2').classList.remove('hidden'); }
+        else toast(d.error || 'Could not get a code', 'error', true);
+    } else if (event === 'toast') {
+        toast(d.text, d.error ? 'error' : 'send', d.error);
+    }
+};
+
+function applyColors(colors) {
+    const root = document.documentElement;
+    const c = colors || {};
+    const secondary = c.secondary || '#4cd964';
+    root.style.setProperty('--secondary', secondary);
+    root.style.setProperty('--primary', c.primary || '#bec6e0');
+    root.style.setProperty('--tertiary', c.tertiary || '#f9bd22');
+    root.style.setProperty('--background', c.background || '#050b14');
+    root.style.setProperty('--secondary-glow', hexToRgba(secondary, 0.16));
+    root.style.setProperty('--secondary-soft', hexToRgba(secondary, 0.3));
+    root.style.setProperty('--primary-glow', hexToRgba(c.primary || '#bec6e0', 0.08));
+}
+
+// ---------- tabs ----------
+function switchTab(tab) {
+    haptic();
+    document.querySelectorAll('.tab-content').forEach(s => s.classList.toggle('active', s.id === 'tab-' + tab));
+    ['home', 'settings'].forEach(t => {
+        const a = $('nav-' + t), on = t === tab;
+        a.classList.toggle('text-secondary', on);
+        a.classList.toggle('text-on-surface-variant/70', !on);
+        a.querySelector('.material-symbols-outlined').classList.toggle('fill', on);
+    });
+    if (tab === 'home' && map) setTimeout(() => map.invalidateSize(), 50);
+    if (tab === 'settings' && !server.checked && S?.data.settings.serverUrl) testServer();
+}
+
+// ---------- render ----------
+function render() {
+    if (!S) return;
+    renderHome();
+    renderSettings();
+}
+
+const STATUS = {
+    waiting:       { cls: 'chip-wait',  label: p => p.error ? 'WAITING FOR SIGNAL' : 'SENDING IN ' + countdown(p) },
+    sending:       { cls: 'chip-wait',  label: () => 'SENDING…' },
+    sent:          { cls: 'chip-ok',    label: p => 'SENT TO ' + (p.sentTo || []).join(', ').toUpperCase() + ' ✓' },
+    partial:       { cls: 'chip-wait',  label: () => 'SENT TO SOME' },
+    failed:        { cls: 'chip-bad',   label: () => 'NOT SENT' },
+    skipped:       { cls: 'chip-muted', label: () => 'NOT SENT · YOUR CHOICE' },
+    cancelled:     { cls: 'chip-muted', label: () => 'SHORT STOP · NOT SENT' },
+    paused:        { cls: 'chip-muted', label: () => 'PAUSED · NOT SENT' },
+    no_recipients: { cls: 'chip-muted', label: () => 'SAVED · NOBODY TO TELL' },
+    no_location:   { cls: 'chip-bad',   label: () => 'NO LOCATION' },
+};
+function countdown(p) {
+    const s = Math.max(0, Math.round((p.sendAt - Date.now()) / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+const chip = p => { const st = STATUS[p.status] || STATUS.failed; return `<span class="chip ${st.cls}" data-chip="${p.id}">${esc(st.label(p))}</span>`; };
+
+function latestPerCar() {
+    const d = S.data, out = [];
+    for (const car of d.cars) {
+        const p = d.parkings.find(x => x.carId === car.id && !x.test);
+        out.push({ car, p });
+    }
+    return out;
+}
+
+function renderHome() {
+    const d = S.data, paused = d.settings.paused;
+    $('auto-icon').textContent = paused ? 'pause' : 'send';
+    $('auto-icon').classList.toggle('text-secondary', !paused);
+    $('auto-icon').classList.toggle('text-on-surface-variant', paused);
+    $('auto-aura').style.opacity = paused ? '0' : '0.8';
+    $('home-sub').textContent = d.cars.length === 0 ? 'Add your car in Settings' : (paused ? 'Auto-send paused' : 'Watching ' + d.cars.length + (d.cars.length === 1 ? ' car' : ' cars'));
+
+    const rows = latestPerCar();
+    $('car-cards').innerHTML = rows.length === 0 ? `
+        <div class="liquid-glass-card p-5 text-center space-y-3">
+            <span class="material-symbols-outlined text-secondary text-3xl">bluetooth_searching</span>
+            <p class="text-sm font-semibold">Set up your car</p>
+            <p class="text-xs text-on-surface-variant/70 leading-relaxed">Pick the car's Bluetooth and who to tell. When the engine turns off, they get a WhatsApp with where it's parked.</p>
+            <button onclick="switchTab('settings'); openCarEditor();" class="px-6 py-2.5 btn-gradient-primary text-[11px] uppercase tracking-widest">Add car</button>
+        </div>` : rows.map(({ car, p }) => carCard(car, p)).join('');
+
+    const hist = d.parkings.slice(0, 20);
+    $('history-count').textContent = hist.length;
+    $('history').innerHTML = hist.length === 0 ? `<p class="text-xs text-on-surface-variant/60 py-2">Nothing yet.</p>` : hist.map(p => `
+        <button onclick="focusParking('${p.id}')" class="w-full flex items-center gap-3 py-2.5 text-left active:opacity-70">
+            <span class="material-symbols-outlined ${p.test ? 'text-tertiary' : 'text-on-surface-variant/70'} text-lg">${p.test ? 'science' : 'local_parking'}</span>
+            <span class="flex-1 min-w-0">
+                <span class="block text-xs font-semibold truncate" dir="auto">${esc(p.address || p.carName || 'Unknown spot')}</span>
+                <span class="block text-[10px] text-on-surface-variant/60"><span dir="auto">${esc(p.carName)}</span> · ${day(p.time)} ${clock(p.time)}</span>
+            </span>
+            ${chip(p)}
+        </button>`).join('');
+
+    renderMap(rows);
+}
+
+function carCard(car, p) {
+    const people = car.recipientIds.map(id => S.data.people.find(x => x.id === id)).filter(Boolean);
+    const who = people.length ? people.map(x => esc(x.name)).join(', ') : 'nobody yet';
+    if (!p) return `
+        <div class="liquid-glass-card p-4 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-surface-variant text-lg">directions_car</span></div>
+            <div class="min-w-0 flex-1">
+                <p class="text-sm font-semibold truncate" dir="auto">${esc(car.name)}</p>
+                <p class="text-[10px] text-on-surface-variant/70">No parking yet · tells ${who}</p>
+            </div>
+        </div>`;
+    const waiting = p.status === 'waiting';
+    return `
+        <div class="liquid-glass-card p-4 space-y-3" onclick="focusParking('${p.id}')">
+            <div class="flex items-start gap-3">
+                <div class="relative shrink-0">
+                    <div class="absolute -inset-1 rounded-2xl bg-secondary/20 blur-md"></div>
+                    <div class="relative w-9 h-9 rounded-2xl bg-secondary/15 border border-secondary/30 flex items-center justify-center"><span class="material-symbols-outlined fill text-secondary text-lg">directions_car</span></div>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-sm font-semibold truncate" dir="auto">${esc(car.name)}</p>
+                        <span class="text-[10px] text-on-surface-variant/60 font-mono shrink-0">${clock(p.time)}</span>
+                    </div>
+                    <p class="text-xs text-on-surface/90 truncate mt-0.5" dir="auto">${esc(p.address || (p.lat ? p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) : 'Location unknown'))}</p>
+                    <div class="flex items-center gap-2 mt-2 flex-wrap">${chip(p)}<span class="text-[10px] text-on-surface-variant/60">${timeAgo(p.time)}</span></div>
+                    ${p.error && !waiting ? `<p class="text-[10px] text-error/90 mt-1.5 leading-snug">${esc(p.error)}</p>` : ''}
+                </div>
+            </div>
+            ${waiting ? `
+            <div class="grid grid-cols-2 gap-2 pt-1">
+                <button onclick="event.stopPropagation(); dontSend('${p.id}')" class="btn-glass py-2 text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Don't send</button>
+                <button onclick="event.stopPropagation(); sendNow('${p.id}')" class="btn-gradient-primary py-2 text-[11px] uppercase tracking-wider">Send now</button>
+            </div>` : ''}
+        </div>`;
+}
+
+function initMap() {
+    if (map || typeof L === 'undefined') return;
+    map = L.map('map', { zoomControl: false, attributionControl: true }).setView([32.08, 34.80], 13);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: 'Esri' }).addTo(map);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(map);
+}
+
+function pinIcon(label, old) {
+    return L.divIcon({
+        className: '', iconSize: [120, 56], iconAnchor: [60, 20],
+        html: `<div class="car-pin"><div class="dot ${old ? 'old' : ''}"><span class="material-symbols-outlined fill" style="font-size:17px">directions_car</span></div><div class="name" dir="auto">${esc(label)}</div></div>`,
+    });
+}
+
+function renderMap(rows) {
+    initMap();
+    if (!map) return;
+    markers.forEach(m => m.remove()); markers = [];
+    if (focusMarker) { focusMarker.remove(); focusMarker = null; }
+    const spots = rows.filter(r => r.p && r.p.lat != null);
+    $('map-empty').classList.toggle('hidden', spots.length > 0);
+    $('map-legend').classList.toggle('hidden', spots.length === 0);
+    for (const { car, p } of spots) {
+        markers.push(L.marker([p.lat, p.lng], { icon: pinIcon(car.name) }).addTo(map).on('click', () => focusParking(p.id)));
+    }
+    if (spots.length) {
+        const newest = spots.slice().sort((a, b) => b.p.time - a.p.time)[0].p;
+        $('legend-left').textContent = 'LAST: ' + (newest.carName || '');
+        $('legend-right').textContent = clock(newest.time);
+        if (spots.length === 1) map.setView([newest.lat, newest.lng], 16);
+        else map.fitBounds(L.latLngBounds(spots.map(s => [s.p.lat, s.p.lng])), { padding: [50, 50], maxZoom: 16 });
+    }
+}
+
+function focusParking(id) {
+    const p = S.data.parkings.find(x => x.id === id);
+    if (!p || p.lat == null || !map) return;
+    haptic();
+    if (focusMarker) focusMarker.remove();
+    const isLatest = markers.length && S.data.parkings.find(x => x.carId === p.carId && !x.test)?.id === p.id;
+    if (!isLatest) focusMarker = L.marker([p.lat, p.lng], { icon: pinIcon(`${p.carName} · ${day(p.time)}`, true) }).addTo(map);
+    map.flyTo([p.lat, p.lng], 16, { duration: 0.6 });
+    $('legend-left').textContent = p.address || p.carName;
+    $('legend-right').textContent = clock(p.time);
+    document.querySelector('main').scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// live countdown on waiting chips without redrawing the map
+setInterval(() => {
+    if (!S) return;
+    let due = false;
+    for (const p of S.data.parkings) {
+        if (p.status !== 'waiting') continue;
+        document.querySelectorAll(`[data-chip="${p.id}"]`).forEach(el => el.textContent = STATUS.waiting.label(p));
+        if (p.sendAt < Date.now() - 15000) due = true;
+    }
+    if (due && B.getState) { try { const st = JSON.parse(B.getState()); if (JSON.stringify(st.data.parkings) !== JSON.stringify(S.data.parkings)) window.updateState(st); } catch (e) {} }
+}, 1000);
+
+function sendNow(id) { haptic(); B.sendNow(id); toast('Sending now', 'send'); }
+function dontSend(id) { haptic(); B.dontSend(id); toast('Won\'t send this one', 'cancel_schedule_send'); }
+
+// ---------- settings ----------
+function renderSettings() {
+    const d = S.data, s = d.settings;
+    // auto-send
+    $('set-auto-switch').setAttribute('aria-checked', String(!s.paused));
+    $('set-auto-desc').textContent = s.paused ? 'Paused: parkings are saved, nothing is sent' : `On: sends ${s.waitMinutes ? s.waitMinutes + ' min after' : 'right when'} the engine turns off`;
+    $('set-auto-icon').textContent = s.paused ? 'pause_circle' : 'send';
+
+    // cars
+    $('cars-list').innerHTML = d.cars.length === 0 ? `<p class="text-xs text-on-surface-variant/60">No cars yet. Add the car you share with Dad.</p>` : d.cars.map(c => {
+        const ppl = c.recipientIds.map(id => d.people.find(p => p.id === id)).filter(Boolean);
+        return `<button onclick="openCarEditor('${c.id}')" class="pick-row">
+            <span class="material-symbols-outlined fill text-secondary text-lg">directions_car</span>
+            <span class="flex-1 min-w-0">
+                <span class="block text-xs font-semibold truncate" dir="auto">${esc(c.name)}</span>
+                <span class="block text-[10px] text-on-surface-variant/70 truncate"><span class="material-symbols-outlined text-[11px] align-[-1px]">bluetooth</span> ${esc(c.btName || 'no Bluetooth picked')} · ${ppl.length ? '→ ' + ppl.map(p => esc(p.name)).join(', ') : 'tells nobody'}</span>
+            </span>
+            <span class="material-symbols-outlined text-on-surface-variant/50 text-base">chevron_right</span>
+        </button>`;
+    }).join('');
+
+    // people
+    $('people-list').innerHTML = d.people.length === 0 ? `<p class="text-xs text-on-surface-variant/60">Add Dad from your contacts.</p>` : d.people.map(p => `
+        <div class="pick-row">
+            <span class="w-8 h-8 rounded-full bg-secondary/15 border border-secondary/30 flex items-center justify-center text-secondary text-xs font-bold shrink-0">${esc((p.name || '?').trim().charAt(0).toUpperCase())}</span>
+            <span class="flex-1 min-w-0">
+                <span class="block text-xs font-semibold truncate" dir="auto">${esc(p.name)}</span>
+                <span class="block text-[10px] text-on-surface-variant/70 font-mono">${esc(prettyPhone(p.phone))}</span>
+            </span>
+            <button onclick="renamePerson('${p.id}')" class="w-8 h-8 rounded-full hover:bg-white/5 flex items-center justify-center"><span class="material-symbols-outlined text-base text-on-surface-variant">edit</span></button>
+            <button onclick="deletePerson('${p.id}')" class="w-8 h-8 rounded-full hover:bg-white/5 flex items-center justify-center"><span class="material-symbols-outlined text-base text-error/80">delete</span></button>
+        </div>`).join('');
+
+    // wait
+    setWait(s.waitMinutes, false, true);
+
+    // template
+    if (document.activeElement !== $('template')) $('template').value = s.template;
+    renderPreview();
+
+    // server
+    if (document.activeElement !== $('server-url')) $('server-url').value = s.serverUrl;
+    if (document.activeElement !== $('server-key')) $('server-key').value = s.apiKey;
+    renderServer();
+
+    // test
+    const sel = $('test-person'), keep = sel.value;
+    sel.innerHTML = d.people.length ? d.people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('') : '<option value="">Add a person first</option>';
+    if (keep && d.people.some(p => p.id === keep)) sel.value = keep;
+
+    // permissions
+    const P = S.permissions || {};
+    const perms = [
+        ['location', 'my_location', 'Location', 'To know where you parked'],
+        ['background', 'share_location', 'Location: Allow all the time', 'Needed when the app is closed'],
+        ['bluetooth', 'bluetooth', 'Nearby devices', 'To see the car\'s Bluetooth turn off'],
+        ['notifications', 'notifications', 'Notifications', '"Send now" / "Don\'t send" after parking'],
+        ['battery', 'battery_charging_full', 'Unrestricted battery', 'So Android doesn\'t delay the message'],
+    ];
+    const missing = perms.filter(([k]) => !P[k]).length;
+    $('perm-chip').className = 'chip ' + (missing ? 'chip-wait' : 'chip-ok');
+    $('perm-chip').textContent = missing ? `${missing} MISSING` : 'ALL SET';
+    $('perm-list').innerHTML = perms.map(([k, icon, title, why]) => `
+        <div class="pick-row ${P[k] ? '' : '!border-tertiary/30'}">
+            <span class="material-symbols-outlined ${P[k] ? 'text-secondary fill' : 'text-tertiary'} text-lg">${icon}</span>
+            <span class="flex-1 min-w-0">
+                <span class="block text-xs font-semibold">${title}</span>
+                <span class="block text-[10px] text-on-surface-variant/70">${why}</span>
+            </span>
+            ${P[k] ? '<span class="material-symbols-outlined fill text-secondary text-lg">check_circle</span>'
+                   : `<button onclick="B.requestPermission('${k}')" class="shrink-0 px-3 py-1.5 bg-tertiary/10 text-tertiary border border-tertiary/25 rounded-full font-bold text-[9px] uppercase tracking-wider active:scale-95">Allow</button>`}
+        </div>`).join('');
+
+    $('colors-switch').setAttribute('aria-checked', String(!!s.useSystemColors));
+    $('version').textContent = 'Parking Messenger v' + S.version;
+}
+
+function save(patch) { B.saveSettings(JSON.stringify(patch)); }
+
+function togglePause() {
+    haptic();
+    const paused = !S.data.settings.paused;
+    save({ paused });
+    toast(paused ? 'Auto-send paused' : 'Auto-send on', paused ? 'pause' : 'send');
+}
+function toggleColors() { haptic(); save({ useSystemColors: !S.data.settings.useSystemColors }); }
+
+const WAIT_PRESETS = [1, 3, 5, 10];
+function setWait(v, persist, fromRender) {
+    v = Math.max(0, Math.min(10, v | 0));
+    $('wait-slider').value = v;
+    $('wait-label').textContent = v === 0 ? 'NO WAIT' : v + ' MIN';
+    $('wait-presets').innerHTML = WAIT_PRESETS.map(n => `<button onclick="setWait(${n}, true)" class="py-1.5 rounded-xl text-[10px] font-bold border transition-all ${n === v ? 'bg-secondary/20 text-secondary border-secondary/40' : 'text-on-surface-variant/60 border-transparent'}">${n} MIN</button>`).join('');
+    if (persist && !fromRender && v !== S.data.settings.waitMinutes) { haptic(); save({ waitMinutes: v }); }
+}
+function stepWait(d) { setWait((S.data.settings.waitMinutes | 0) + d, true); }
+
+function renderPreview() {
+    const tpl = $('template').value || DEFAULT_TEMPLATE;
+    const car = S.data.cars[0]?.name || 'האוטו';
+    $('template-preview').textContent = tpl.replaceAll('{car}', car).replaceAll('{address}', 'ביאליק 41, רמת גן').replaceAll('{time}', clock(Date.now())).replaceAll('{date}', new Date().getDate() + '.' + (new Date().getMonth() + 1));
+}
+function saveTemplate() { const v = $('template').value.trim(); save({ template: v || DEFAULT_TEMPLATE }); toast('Message saved', 'check_circle'); }
+function resetTemplate() { $('template').value = DEFAULT_TEMPLATE; saveTemplate(); renderPreview(); }
+function insertToken(tok) {
+    const t = $('template'), a = t.selectionStart ?? t.value.length;
+    t.value = t.value.slice(0, a) + tok + t.value.slice(t.selectionEnd ?? a);
+    t.focus(); t.selectionStart = t.selectionEnd = a + tok.length;
+    renderPreview(); saveTemplate();
+}
+
+function pickContact() { haptic(); B.pickContact(); }
+function renamePerson(id) {
+    const p = S.data.people.find(x => x.id === id); if (!p) return;
+    const name = prompt('Name', p.name);
+    if (name && name.trim()) B.savePerson(JSON.stringify({ id, name: name.trim() }));
+}
+function deletePerson(id) {
+    const p = S.data.people.find(x => x.id === id);
+    if (p && confirm(`Remove ${p.name}? They stop getting parking messages.`)) B.deletePerson(id);
+}
+
+// server
+function renderServer() {
+    const c = $('server-chip'), wi = $('wa-icon'), wd = $('wa-desc'), wb = $('wa-btn');
+    if (!server.checked) { c.className = 'chip chip-muted'; c.textContent = S?.data.settings.serverUrl ? 'NOT CHECKED' : 'NOT SET UP'; }
+    else if (!server.ok) { c.className = 'chip chip-bad'; c.textContent = 'OFFLINE'; }
+    else { c.className = 'chip chip-ok'; c.textContent = 'ONLINE'; }
+
+    const linked = server.ok && server.whatsapp === 'linked';
+    wi.textContent = linked ? 'link' : 'link_off';
+    wi.className = 'material-symbols-outlined text-lg ' + (linked ? 'text-secondary' : 'text-on-surface-variant');
+    wd.textContent = !server.ok ? 'Check the server first'
+        : linked ? 'Linked as ' + prettyPhone(server.account)
+        : server.whatsapp === 'connecting' ? 'Reconnecting…'
+        : 'Not linked yet';
+    wb.textContent = linked ? 'Unlink' : 'Link';
+    wb.className = 'btn-glass shrink-0 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider ' + (linked ? 'text-error' : 'text-secondary');
+    wb.disabled = !server.ok;
+    wb.style.opacity = server.ok ? '1' : '.4';
+}
+function saveServer() {
+    haptic();
+    save({ serverUrl: $('server-url').value.trim(), apiKey: $('server-key').value.trim() });
+    setTimeout(testServer, 100);
+}
+function testServer() { $('server-chip').className = 'chip chip-wait'; $('server-chip').textContent = 'CHECKING…'; B.testServer(); }
+function openLink() {
+    if (server.whatsapp === 'linked') {
+        if (confirm('Unlink WhatsApp from the PC? Parking messages stop until you link again.')) B.unlinkWhatsApp();
+        return;
+    }
+    $('link-step1').classList.remove('hidden'); $('link-step2').classList.add('hidden');
+    $('link-phone').value = S.data.settings.myPhone ? prettyPhone(S.data.settings.myPhone) : '';
+    openSheet('link');
+}
+function requestCode() {
+    const raw = $('link-phone').value.trim();
+    let digits = raw.replace(/\D/g, '');
+    if (raw.startsWith('+')) {} else if (digits.startsWith('00')) digits = digits.slice(2); else if (digits.startsWith('0')) digits = S.data.settings.countryCode + digits.slice(1);
+    if (digits.length < 10) { toast('Enter your full phone number', 'error', true); return; }
+    save({ myPhone: digits });
+    $('link-go').disabled = true; $('link-go').textContent = 'Asking WhatsApp…';
+    B.linkWhatsApp(digits);
+}
+
+function sendTest() {
+    const id = $('test-person').value;
+    if (!id) { toast('Add a person first', 'error', true); return; }
+    haptic(); B.sendTest(id); toast('Getting your location…', 'my_location');
+}
+
+// ---------- car editor ----------
+function openCarEditor(id) {
+    haptic();
+    const c = id && S.data.cars.find(x => x.id === id);
+    editingCar = c ? JSON.parse(JSON.stringify(c)) : { id: '', name: '', btAddress: '', btName: '', recipientIds: [] };
+    $('car-title').textContent = c ? 'Edit car' : 'New car';
+    $('car-name').value = editingCar.name;
+    $('car-delete').classList.toggle('hidden', !c);
+    renderCarBt(); renderCarPeople();
+    openSheet('car');
+}
+function renderCarBt() {
+    let res; try { res = JSON.parse(B.getBluetoothDevices()); } catch (e) { res = { devices: [] }; }
+    if (res.needsPermission) {
+        $('car-bt').innerHTML = `<button onclick="B.requestPermission('bluetooth'); setTimeout(renderCarBt, 1500)" class="pick-row !border-tertiary/30"><span class="material-symbols-outlined text-tertiary">bluetooth_disabled</span><span class="flex-1 text-xs">Allow "Nearby devices" to list your Bluetooth devices</span></button>`;
+        return;
+    }
+    const devs = res.devices || [];
+    $('car-bt').innerHTML = devs.length === 0 ? `<p class="text-xs text-on-surface-variant/60">No paired devices. Pair the car in Android's Bluetooth settings first.</p>` : devs.map(dv => {
+        const sel = dv.address === editingCar.btAddress;
+        const usedBy = S.data.cars.find(c => c.btAddress === dv.address && c.id !== editingCar.id);
+        return `<button onclick="pickBt('${esc(dv.address)}', '${esc(dv.name).replace(/'/g, '&#39;')}')" class="pick-row ${sel ? 'selected' : ''}">
+            <span class="material-symbols-outlined ${sel ? 'text-secondary fill' : 'text-on-surface-variant'} text-lg">${sel ? 'radio_button_checked' : 'radio_button_unchecked'}</span>
+            <span class="flex-1 min-w-0"><span class="block text-xs font-semibold truncate">${esc(dv.name)}</span>${usedBy ? `<span class="block text-[10px] text-tertiary">already used by ${esc(usedBy.name)}</span>` : ''}</span>
+        </button>`;
+    }).join('');
+}
+function pickBt(address, name) { haptic(); editingCar.btAddress = address; editingCar.btName = name; renderCarBt(); }
+function renderCarPeople() {
+    const ppl = S.data.people;
+    $('car-people').innerHTML = ppl.length === 0 ? `<p class="text-xs text-on-surface-variant/60">Tap ADD to pick Dad from your contacts.</p>` : ppl.map(p => {
+        const on = editingCar.recipientIds.includes(p.id);
+        return `<button onclick="toggleRecipient('${p.id}')" class="pick-row ${on ? 'selected' : ''}">
+            <span class="material-symbols-outlined ${on ? 'text-secondary fill' : 'text-on-surface-variant'} text-lg">${on ? 'check_box' : 'check_box_outline_blank'}</span>
+            <span class="flex-1 min-w-0"><span class="block text-xs font-semibold truncate" dir="auto">${esc(p.name)}</span><span class="block text-[10px] text-on-surface-variant/70 font-mono">${esc(prettyPhone(p.phone))}</span></span>
+        </button>`;
+    }).join('');
+}
+function toggleRecipient(id) {
+    haptic();
+    const r = editingCar.recipientIds;
+    editingCar.recipientIds = r.includes(id) ? r.filter(x => x !== id) : [...r, id];
+    renderCarPeople();
+}
+function saveCar() {
+    editingCar.name = $('car-name').value.trim();
+    if (!editingCar.name) { toast('Give the car a name', 'error', true); return; }
+    if (!editingCar.btAddress) { toast('Pick the car\'s Bluetooth', 'error', true); return; }
+    B.saveCar(JSON.stringify(editingCar));
+    closeSheet('car'); toast('Car saved', 'check_circle');
+}
+function deleteCar() {
+    if (!confirm(`Delete ${editingCar.name}? Its parking history stays.`)) return;
+    B.deleteCar(editingCar.id); closeSheet('car');
+}
+
+// ---------- sheets, toast, log ----------
+function openSheet(n) { $('sheet-' + n).classList.add('open'); }
+function closeSheet(n) { $('sheet-' + n).classList.remove('open'); if (n === 'car') editingCar = null; }
+
+let toastTimer = null;
+function toast(text, icon = 'check_circle', bad = false) {
+    $('toast-text').textContent = text;
+    $('toast-icon').textContent = icon;
+    $('toast-icon').className = 'material-symbols-outlined text-base ' + (bad ? 'text-error' : 'text-secondary');
+    $('toast').style.transform = 'translateY(0)';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').style.transform = '', 2600);
+}
+
+function toggleLog() { $('log-card').classList.toggle('hidden'); loadLog(); }
+function loadLog() { $('log').textContent = B.getLog() || 'No events yet.'; }
+
+// ---------- boot ----------
+try { window.updateState(JSON.parse(B.getState())); } catch (e) { console.error(e); }
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "port": 3077,
+  "apiKey": "generated on first run",
+  "ngrok": {
+    "authtoken": "authtoken of your SECOND (parking) ngrok account",
+    "domain": "its free static domain, e.g. something.ngrok-free.app"
+  }
+}

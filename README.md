@@ -1,50 +1,71 @@
-# Welcome to your Expo app 👋
+# Parking Messenger
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+When you park the shared car, your Android phone notices the car's Bluetooth turning off, saves the spot,
+waits a few minutes (in case it was just a short stop), then a WhatsApp goes to Dad **from your own number**:
+a Hebrew line with the street and time, followed by a location pin.
 
-## Get started
+Same design language as the AC Notification app (obsidian glass, floating nav), with an emerald accent.
 
-1. Install dependencies
+## How it works
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+Car Bluetooth off ──► Android app (saves spot, notification: "Send now / Don't send")
+                         │  after the wait (default 3 min; cancelled if the car reconnects)
+                         ▼
+                      https://<your-parking-domain>  (its own ngrok, second free account)
+                         ▼
+                      PC service (server/) ── WhatsApp linked device ──► Dad
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+- `android/`: native Kotlin shell + HTML/Tailwind UI in a WebView (`app/src/main/assets/index.html`), like the AC app.
+  - Main page: map with each car's last spot, status per car, parking history, a reserved card for Dad's parkings.
+  - Settings: auto-send pause switch, cars (Bluetooth + who gets told), people (from contacts), wait time,
+    message template, PC server + WhatsApp link, test message, permissions, phone colors.
+- `server/`: Node service using Baileys (WhatsApp Web protocol). Runs hidden at Windows login, starts its own ngrok
+  with its own account and config. It never touches the AC server or its tunnel.
 
-## Learn more
+## One-time setup
 
-To learn more about developing your project with Expo, look at the following resources:
+### 1. PC service
+1. Sign up for a **second free ngrok account** (another email). Since your free account allows one tunnel at a time
+   and the AC server uses yours, this one needs its own. In its dashboard:
+   - copy the **authtoken** (Getting Started → Your Authtoken)
+   - claim the **free static domain** (Domains)
+2. In `server/`, run `npm install` once, then `npm start` once. This creates `config.json`; stop it with Ctrl-C.
+3. Put the authtoken and domain into `server/config.json` → `ngrok.authtoken` / `ngrok.domain`.
+4. Make it start with Windows (and start it now):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\server\install-startup.ps1
+   ```
+5. `npm run info` (in `server/`) prints the **server address** and **secret key** for the app.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Logs: `server/logs/server.log`. To stop and remove it from startup: `server\uninstall-startup.ps1`.
 
-## Join the community
+### 2. Phone app
+1. Build: `cd android` then `.\gradlew.bat assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk`; install it.
+2. Settings → **Permissions**: allow all five (location "Allow all the time" matters: parking happens with the app closed).
+3. Settings → **PC server**: paste address + secret key → Save & test → **Link** WhatsApp → type the code in
+   WhatsApp → Linked devices → Link with phone number instead.
+4. Settings → **People** → From contacts → pick Dad.
+5. Settings → **Car** → name it (the name goes into the message), pick the car's Bluetooth, tick Dad.
+6. Settings → **Send test message** to check the whole chain.
 
-Join our community of developers creating universal apps.
+## Message template
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Default: `🚗 חניתי את {car} ב{address}\n🕒 {time}`. Placeholders: `{car}` `{address}` `{time}` `{date}`.
+The location pin is always sent after the text.
+
+## Notes and limits
+
+- WhatsApp linked-device libraries are unofficial. At this volume (a few messages a day) the risk is small,
+  but WhatsApp could flag the link. Unlinking from the phone's Linked devices page stops it at once.
+- The PC has to be on for messages to go out. If it's off, the phone retries for a while, then marks the
+  parking "Not sent"; "Retry" is on the notification.
+- The wait runs on Android's WorkManager. On aggressive battery savers a message can come a bit late; "Unrestricted
+  battery" helps.
+
+## Later: Dad's parkings (iPhone)
+
+Plan: an iOS Shortcuts automation on his iPhone ("When disconnected from the car's Bluetooth/CarPlay → get
+location → post to this server"), set to run without asking, so he never has to touch it. The server then
+WhatsApps you, and the app's "Dad's parkings" card fills in. Not built yet.
