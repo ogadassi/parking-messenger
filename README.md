@@ -50,6 +50,19 @@ Logs: `server/logs/server.log`. To stop and remove it from startup: `server\unin
 5. Settings → **Car** → name it (the name goes into the message), pick the car's Bluetooth, tick Dad.
 6. Settings → **Send test message** to check the whole chain.
 
+## Updates
+
+The app checks this repo's latest GitHub release when it opens (at most once an hour). If it's newer than
+the installed version, a banner offers **Update** (downloads the APK in the browser) or **Later**.
+
+To ship a new version:
+1. Raise `versionName` (and `versionCode`) in `android/app/build.gradle.kts`.
+2. Build: `cd android` then `.\gradlew.bat assembleDebug`.
+3. Copy `android/app/build/outputs/apk/debug/app-debug.apk` to `parking-messenger.apk`, then
+   `gh release create v<version> parking-messenger.apk`.
+
+Build on the same PC each time: Android only installs an update signed with the same key as the installed app.
+
 ## Message template
 
 Default: `🚗 חניתי את {car} ב{address}\n🕒 {time}`. Placeholders: `{car}` `{address}` `{time}` `{date}`.
