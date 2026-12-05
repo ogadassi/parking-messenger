@@ -24,7 +24,8 @@ class SendWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         const val KEY_MODE = "mode"
         const val MODE_ADDRESS = "address"
         const val MODE_SEND = "send"
-        private const val MAX_ATTEMPTS = 6
+        /** How long to keep retrying when the phone or the PC is offline, counted from the first try. */
+        const val RETRY_WINDOW_MS = 2 * 60 * 60_000L
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -84,10 +85,16 @@ class SendWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         } catch (e: ServerClient.ServerError) {
             finish(ctx, id, "failed", e.message)
         } catch (e: IOException) {
-            // Phone or PC offline: WorkManager retries with backoff, then gives up
-            if (runAttemptCount + 1 >= MAX_ATTEMPTS) return@withContext finish(ctx, id, "failed", e.message ?: "No connection")
-            Store.update(ctx) { d -> Store.parking(d, id)?.put("status", "waiting")?.put("error", "Retrying: ${e.message}") }
-            AppLog.i(ctx, "Send $id: retry (${e.message})")
+            // Phone or PC offline: WorkManager retries with backoff until the retry window is over, then gives up
+            val retryUntil = p.optLong("retryUntil").takeIf { it > 0 } ?: (System.currentTimeMillis() + RETRY_WINDOW_MS)
+            if (System.currentTimeMillis() >= retryUntil) {
+                return@withContext finish(ctx, id, "failed", "${e.message ?: "No connection"} (gave up after ${RETRY_WINDOW_MS / 3_600_000} h)")
+            }
+            Store.update(ctx) { d ->
+                Store.parking(d, id)?.put("status", "waiting")?.put("error", "Retrying: ${e.message}")?.put("retryUntil", retryUntil)
+            }
+            Notifier.showParking(ctx, id)
+            AppLog.i(ctx, "Send $id: retry #${runAttemptCount + 1} (${e.message})")
             Result.retry()
         }
     }

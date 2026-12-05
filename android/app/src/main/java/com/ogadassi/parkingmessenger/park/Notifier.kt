@@ -54,7 +54,7 @@ object Notifier {
         when (p.optString("status")) {
             "waiting" -> {
                 val title = if (p.optBoolean("test")) "Sending test message" else "Parked · $car"
-                val text = if (p.has("error")) "Waiting for connection to send to $names" else
+                val text = if (p.has("error")) "${retryReason(p.optString("error"))} · keeps trying to send to $names" else
                     if (minutesLeft <= 0) "Sending to $names…" else "Sending to $names in $minutesLeft min"
                 b.setContentTitle(title).setContentText(text)
                     .setOngoing(false)
@@ -89,4 +89,10 @@ object Notifier {
         Intent(ctx, ParkingActionReceiver::class.java).setAction(what).putExtra(ParkingActionReceiver.EXTRA_ID, parkingId),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
+
+    /** Short reason for a retrying send, matching the app's chip: the PC is the usual culprit, not the phone. */
+    fun retryReason(error: String): String = when {
+        error.contains("offline", ignoreCase = true) -> "PC is offline"
+        else -> "No connection"
+    }
 }

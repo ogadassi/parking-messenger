@@ -638,7 +638,7 @@ function render() {
 }
 
 const STATUS = {
-    waiting:       { cls: 'chip-wait',  label: p => p.error ? 'WAITING FOR SIGNAL' : 'SENDING IN ' + countdown(p) },
+    waiting:       { cls: 'chip-wait',  label: p => p.error ? retryLabel(p) : 'SENDING IN ' + countdown(p) },
     sending:       { cls: 'chip-wait',  label: () => 'SENDING…' },
     sent:          { cls: 'chip-ok',    label: p => 'SENT TO ' + (p.sentTo || []).join(', ').toUpperCase() + ' ✓' },
     partial:       { cls: 'chip-wait',  label: () => 'SENT TO SOME' },
@@ -649,6 +649,12 @@ const STATUS = {
     no_recipients: { cls: 'chip-muted', label: () => 'SAVED · NOBODY TO TELL' },
     no_location:   { cls: 'chip-bad',   label: () => 'NO LOCATION' },
 };
+// A send that failed and is being retried: say why (usually the PC, not the phone's signal)
+const retryLabel = p => /offline/i.test(p.error) ? 'PC OFFLINE · RETRYING' : 'RETRYING';
+function retryNote(p) {
+    const until = p.retryUntil ? ` · keeps trying until ${clock(p.retryUntil)}` : '';
+    return p.error.replace(/^Retrying:\s*/, '') + until;
+}
 function countdown(p) {
     const s = Math.max(0, Math.round((p.sendAt - Date.now()) / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -723,6 +729,7 @@ function carCard(car, p) {
                     <p class="text-xs text-on-surface/90 truncate mt-0.5" dir="auto">${esc(p.address || (p.lat ? p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) : 'Location unknown'))}</p>
                     <div class="flex items-center gap-2 mt-2 flex-wrap">${chip(p)}<span class="text-[10px] text-on-surface-variant/60">${timeAgo(p.time)}</span></div>
                     ${p.error && !waiting ? `<p class="text-[10px] text-error/90 mt-1.5 leading-snug">${esc(p.error)}</p>` : ''}
+                    ${p.error && waiting ? `<p class="text-[10px] text-tertiary mt-1.5 leading-snug">${esc(retryNote(p))}</p>` : ''}
                 </div>
             </div>
             ${waiting ? `

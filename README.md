@@ -72,8 +72,9 @@ The location pin is always sent after the text.
 
 - WhatsApp linked-device libraries are unofficial. At this volume (a few messages a day) the risk is small,
   but WhatsApp could flag the link. Unlinking from the phone's Linked devices page stops it at once.
-- The PC has to be on for messages to go out. If it's off, the phone retries for a while, then marks the
-  parking "Not sent"; "Retry" is on the notification.
+- The PC has to be on for messages to go out. If it's off, the card shows "PC offline · retrying" and the phone
+  keeps retrying (1, 2, 3… min apart) for 2 hours, so the message goes out by itself once the PC is back. After
+  that it marks the parking "Not sent"; "Retry" is on the notification.
 - The wait runs on Android's WorkManager. On aggressive battery savers a message can come a bit late; "Unrestricted
   battery" helps.
 

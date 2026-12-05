@@ -91,7 +91,10 @@ object ParkingFlow {
     fun sendNow(ctx: Context, parkingId: String) {
         val updated = Store.update(ctx) { d ->
             Store.parking(d, parkingId)?.let { p ->
-                if (p.optString("status") in RESENDABLE) p.put("status", "waiting").put("sendAt", System.currentTimeMillis()).remove("error")
+                if (p.optString("status") in RESENDABLE) {
+                    p.put("status", "waiting").put("sendAt", System.currentTimeMillis())
+                    p.remove("error"); p.remove("retryUntil")   // a manual send starts a fresh retry window
+                }
             }
         }
         if (Store.parking(updated, parkingId)?.optString("status") == "waiting") {
@@ -151,7 +154,8 @@ object ParkingFlow {
             .setInputData(workDataOf(SendWorker.KEY_ID to parkingId, SendWorker.KEY_MODE to mode))
             .setInitialDelay(delaySec, TimeUnit.SECONDS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            // Linear: retries 1, 2, 3… min apart, so a PC that comes back is caught within minutes, not an hour
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 60, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(ctx).enqueueUniqueWork(workName(parkingId, mode), policy, req)
     }
