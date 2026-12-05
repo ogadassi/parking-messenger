@@ -33,13 +33,17 @@ Car Bluetooth off ──► Android app (saves spot, notification: "Send now / D
    - claim the **free static domain** (Domains)
 2. In `server/`, run `npm install` once, then `npm start` once. This creates `config.json`; stop it with Ctrl-C.
 3. Put the authtoken and domain into `server/config.json` → `ngrok.authtoken` / `ngrok.domain`.
-4. Make it start with Windows (and start it now):
+4. Make it start with Windows (and start it now). From an **admin** PowerShell (Windows only lets admins
+   create scheduled tasks):
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\server\install-startup.ps1
    ```
+   This adds a scheduled task that starts the server at login and checks every 3 minutes, bringing it back if it
+   crashed or never started. (A plain startup entry isn't enough: Windows sometimes skips those at login.)
 5. `npm run info` (in `server/`) prints the **server address** and **secret key** for the app.
 
-Logs: `server/logs/server.log`. To stop and remove it from startup: `server\uninstall-startup.ps1`.
+Logs: `server/logs/server.log`. To stop and remove it from startup: `server\uninstall-startup.ps1` (also from an admin PowerShell, since the
+task's processes run with admin rights).
 
 ### 2. Phone app
 1. Build: `cd android` then `.\gradlew.bat assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk`; install it.
