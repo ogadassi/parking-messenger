@@ -27,14 +27,11 @@ class WebBridge(private val a: MainActivity) {
             return s.toString()
         }
 
-        /** Material You (dark) tokens, the same ones the AC app passes to its page. */
+        /** The phone's Material You primary (tone 80). The page derives its whole palette from this one colour
+         *  (fg-dynamic.js), so the other Material roles aren't sent: mixing them in is what made colours clash. */
         private fun systemColors(a: MainActivity): JSONObject {
             fun hex(id: Int) = String.format("#%06X", 0xFFFFFF and a.getColor(id))
-            return JSONObject()
-                .put("primary", hex(android.R.color.system_accent1_200))
-                .put("secondary", hex(android.R.color.system_accent2_200))
-                .put("tertiary", hex(android.R.color.system_accent3_200))
-                .put("background", hex(android.R.color.system_neutral1_900))
+            return JSONObject().put("primary", hex(android.R.color.system_accent1_200))
         }
 
         fun upsertPerson(a: MainActivity, name: String, phone: String): JSONObject {
