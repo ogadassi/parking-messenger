@@ -70,7 +70,14 @@ Build on the same PC each time: Android only installs an update signed with the 
 ## Message template
 
 Default: `🚗 חניתי את {car} ב{address}\n🕒 {time}`. Placeholders: `{car}` `{address}` `{time}` `{date}`.
-The location pin is always sent after the text.
+
+**What gets sent** (Settings → Sending):
+- **Text + pin** (default): the text, then a location pin labelled with the car's name.
+- **Pin only**: just the pin, labelled with the car's name and the street.
+- **One message**: a single pin with the text written on it (the street is added under it if the text doesn't
+  already have `{address}`).
+
+If the phone couldn't get a location, the text is sent on its own whatever the choice.
 
 ## Notes and limits
 

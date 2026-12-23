@@ -45,6 +45,8 @@ object Store {
         if (!s.has("paused")) s.put("paused", false)
         if (!s.has("waitMinutes")) s.put("waitMinutes", 3)
         if (!s.has("template")) s.put("template", DEFAULT_TEMPLATE)
+        // separate = text then pin · pin = pin only · combined = one pin with the text on it
+        if (!s.has("messageFormat")) s.put("messageFormat", "separate")
         if (!s.has("countryCode")) s.put("countryCode", "972")
         if (!s.has("useSystemColors")) s.put("useSystemColors", true)
         if (!s.has("myPhone")) s.put("myPhone", "")

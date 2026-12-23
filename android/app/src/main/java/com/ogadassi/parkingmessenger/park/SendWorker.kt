@@ -52,15 +52,33 @@ class SendWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             SimpleDateFormat("HH:mm", Locale.getDefault()).format(date),
             SimpleDateFormat("d.M", Locale.getDefault()).format(date),
         )
-        if (p.optBoolean("test")) text = "🧪 הודעת בדיקה מ-Parking Messenger\n$text"
+        val settings = Store.settings(data)
+        val format = settings.optString("messageFormat", "separate")
+        val hasPin = p.has("lat") && p.has("lng")
+        val testTag = if (p.optBoolean("test")) "🧪 הודעת בדיקה מ-Parking Messenger\n" else ""
+        text = testTag + text
+
+        // The server sends "text" as a chat message and a pin labelled "place" over "address".
+        // Pin only: no text, the pin carries the car's name. One message: the text goes on the pin itself.
+        // Without a location there is no pin, so the text is always sent as text.
+        var place = p.optString("carName")
+        var address = p.optString("address")
+        if (hasPin && format == "pin") {
+            place = testTag + place
+            text = ""
+        } else if (hasPin && format == "combined") {
+            place = text
+            if (settings.optString("template").contains("{address}")) address = "" // already in the text
+            text = ""
+        }
 
         val body = JSONObject()
             .put("recipients", JSONArray().apply { people.forEach { put(JSONObject().put("name", it.optString("name")).put("phone", it.optString("phone"))) } })
             .put("text", text)
             .put("lat", p.optDouble("lat"))
             .put("lng", p.optDouble("lng"))
-            .put("place", p.optString("carName"))
-            .put("address", p.optString("address"))
+            .put("place", place)
+            .put("address", address)
 
         try {
             val res = client.send(body)

@@ -347,6 +347,11 @@
                 <p class="text-[10px] text-on-surface-variant/60 leading-snug">If the car's Bluetooth comes back within this time (a quick stop), nothing is sent.</p>
             </div>
             <div class="space-y-2 pt-3 border-t border-white/5">
+                <label class="label">What gets sent</label>
+                <div id="format-picker" class="grid grid-cols-3 gap-2"></div>
+                <p id="format-hint" class="text-[10px] text-on-surface-variant/60 leading-snug"></p>
+            </div>
+            <div id="template-box" class="space-y-2 pt-3 border-t border-white/5">
                 <div class="flex items-center justify-between">
                     <label class="label" for="template">Message</label>
                     <button onclick="resetTemplate()" class="text-[10px] font-bold text-on-surface-variant hover:text-secondary">RESET</button>
@@ -358,12 +363,13 @@
                     <button class="chip chip-muted" onclick="insertToken('{time}')">{time}</button>
                     <button class="chip chip-muted" onclick="insertToken('{date}')">{date}</button>
                 </div>
-                <div class="rounded-2xl bg-[rgb(var(--secondary-container-rgb)/0.7)] border border-secondary/20 p-3 space-y-2">
-                    <p class="label !text-secondary/80">Preview</p>
-                    <p id="template-preview" dir="auto" class="text-[13px] whitespace-pre-wrap leading-relaxed"></p>
-                    <div class="flex items-center gap-2 text-[11px] text-on-surface-variant/80">
-                        <span class="material-symbols-outlined fill text-base text-secondary">location_on</span>Followed by a location pin
-                    </div>
+            </div>
+            <div class="rounded-2xl bg-[rgb(var(--secondary-container-rgb)/0.7)] border border-secondary/20 p-3 space-y-2">
+                <p class="label !text-secondary/80">Preview</p>
+                <p id="template-preview" dir="auto" class="text-[13px] whitespace-pre-wrap leading-relaxed"></p>
+                <div id="pin-preview" class="flex items-start gap-2 text-[11px] text-on-surface-variant/80">
+                    <span class="material-symbols-outlined fill text-base text-secondary">location_on</span>
+                    <span id="pin-preview-text" dir="auto" class="whitespace-pre-wrap leading-relaxed"></span>
                 </div>
             </div>
         </section>
@@ -527,7 +533,7 @@ if (!window.AndroidBridge) {
     const now = Date.now(), m = 60000;
     const demo = {
         data: {
-            settings: { serverUrl: 'parking-demo.ngrok-free.app', apiKey: 'demo', paused: false, waitMinutes: 3,
+            settings: { serverUrl: 'parking-demo.ngrok-free.app', apiKey: 'demo', paused: false, waitMinutes: 3, messageFormat: 'separate',
                 template: '🚗 חניתי את {car} ב{address}\n🕒 {time}', countryCode: '972', useSystemColors: true, myPhone: '' },
             cars: [
                 { id: 'c1', name: 'האוטו המשותף', btName: 'MAZDA', btAddress: 'AA:BB', recipientIds: ['p1'] },
@@ -854,6 +860,7 @@ function renderSettings() {
 
     // template
     if (document.activeElement !== $('template')) $('template').value = s.template;
+    renderFormat();
     renderPreview();
 
     // server
@@ -913,10 +920,36 @@ function setWait(v, persist, fromRender) {
 }
 function stepWait(d) { setWait((S.data.settings.waitMinutes | 0) + d, true); }
 
+const FORMATS = [
+    ['separate', 'chat', 'Text + pin', 'Two messages: your text, then the location pin.'],
+    ['pin', 'location_on', 'Pin only', 'Just the location pin, labelled with the car\'s name and the street.'],
+    ['combined', 'pin_drop', 'One message', 'A single location pin with your text written on it.'],
+];
+function setFormat(f) {
+    if (f === (S.data.settings.messageFormat || 'separate')) return;
+    haptic(); save({ messageFormat: f });
+}
+function renderFormat() {
+    const cur = S.data.settings.messageFormat || 'separate';
+    $('format-picker').innerHTML = FORMATS.map(([k, icon, title]) => `
+        <button onclick="setFormat('${k}')" class="py-2.5 rounded-2xl border flex flex-col items-center gap-1 transition-all active:scale-95 ${k === cur ? 'bg-secondary/20 text-secondary border-secondary/40' : 'text-on-surface-variant/70 border-white/10 bg-white/5'}">
+            <span class="material-symbols-outlined text-lg ${k === cur ? 'fill' : ''}">${icon}</span>
+            <span class="text-[10px] font-bold">${title}</span>
+        </button>`).join('');
+    $('format-hint').textContent = FORMATS.find(x => x[0] === cur)[3];
+    $('template-box').classList.toggle('hidden', cur === 'pin');
+}
 function renderPreview() {
+    const fmt = S.data.settings.messageFormat || 'separate';
     const tpl = $('template').value || DEFAULT_TEMPLATE;
     const car = S.data.cars[0]?.name || 'האוטו';
-    $('template-preview').textContent = tpl.replaceAll('{car}', car).replaceAll('{address}', 'ביאליק 41, רמת גן').replaceAll('{time}', clock(Date.now())).replaceAll('{date}', new Date().getDate() + '.' + (new Date().getMonth() + 1));
+    const addr = 'ביאליק 41, רמת גן';
+    const text = tpl.replaceAll('{car}', car).replaceAll('{address}', addr).replaceAll('{time}', clock(Date.now())).replaceAll('{date}', new Date().getDate() + '.' + (new Date().getMonth() + 1));
+    $('template-preview').textContent = text;
+    $('template-preview').classList.toggle('hidden', fmt !== 'separate');
+    $('pin-preview-text').textContent = fmt === 'separate' ? 'Followed by a location pin'
+        : fmt === 'pin' ? car + '\n' + addr
+        : text + (tpl.includes('{address}') ? '' : '\n' + addr);
 }
 function saveTemplate() { const v = $('template').value.trim(); save({ template: v || DEFAULT_TEMPLATE }); toast('Message saved', 'check_circle'); }
 function resetTemplate() { $('template').value = DEFAULT_TEMPLATE; saveTemplate(); renderPreview(); }
